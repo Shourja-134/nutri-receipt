@@ -1,7 +1,8 @@
 # Nutri-Receipt AI (Clean Rebuild)
 
-This project is a clean, understandable rebuild of the Nutri-Receipt AI experience. It keeps the same MVP flow as the reference app:
+// Demo Project for Practice 
 
+This project is a clean, understandable rebuild of the Nutri-Receipt experience. It keeps the same MVP flow as the reference app:
 - choose preferences
 - create or upload a basket
 - review receipt lines
@@ -10,14 +11,6 @@ This project is a clean, understandable rebuild of the Nutri-Receipt AI experien
 - capture anonymous feedback
 
 ## Local run
-
-```bash
-npm install
-cp .env.example .env.local
-npm run dev
-```
-
-Then open : http://localhost:3000.
 
 Remote Host: https://nutri-receipt-ai.vercel.app/
 
