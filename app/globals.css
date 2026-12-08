@@ -3,89 +3,157 @@
 @tailwind utilities;
 
 :root {
-  --bg: #f5f8f3;
-  --ink: #132a1d;
-  --muted: #587066;
-  --card: #ffffff;
-  --mint: #dff4dd;
-  --lime: #cfe857;
-  --sage: #bfd0c5;
+  --surface: #09090b;
+  --surface-container: #111113;
+  --surface-container-high: #18181b;
+  --surface-container-highest: #27272a;
+  --on-surface: #f4f4f5;
+  --on-surface-variant: #a1a1aa;
+  --outline: #71717a;
+  --outline-variant: #27272a;
+  --primary: #4f46e5;
+  --accent: #6366f1;
 }
 
 html {
-  color-scheme: light;
+  color-scheme: dark;
+  scroll-behavior: smooth;
 }
 
 body {
   margin: 0;
   min-height: 100vh;
-  background-color: var(--bg);
-  background-image:
-    linear-gradient(115deg, rgba(223, 244, 221, 0.8) 0%, rgba(223, 244, 221, 0) 42%),
-    linear-gradient(300deg, rgba(207, 232, 87, 0.13) 0%, rgba(207, 232, 87, 0) 36%),
-    repeating-linear-gradient(0deg, rgba(19, 42, 29, 0.018) 0 1px, transparent 1px 28px);
-  color: var(--ink);
-  font-family: Arial, Helvetica, sans-serif;
+  background-color: var(--surface);
+  color: var(--on-surface);
+  -webkit-font-smoothing: antialiased;
 }
 
 * {
   box-sizing: border-box;
 }
 
-.button-primary,
-.button-secondary,
-.card,
-.chip {
-  transition: transform 0.15s ease, box-shadow 0.15s ease;
+button,
+input,
+select,
+textarea {
+  font: inherit;
 }
 
-.button-primary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: none;
-  border-radius: 1rem;
-  background: #152d21;
-  color: white;
-  padding: 0.8rem 1rem;
-  font-weight: 700;
-  cursor: pointer;
+button {
+  -webkit-tap-highlight-color: transparent;
 }
 
-.button-secondary {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid #bfd0c5;
-  border-radius: 1rem;
-  background: white;
-  color: #132a1d;
-  padding: 0.8rem 1rem;
-  font-weight: 700;
-  cursor: pointer;
+::selection {
+  background: rgba(99, 102, 241, 0.3);
+  color: #f4f4f5;
 }
 
-.card {
-  background: rgba(255, 255, 255, 0.92);
-  border: 1px solid #dfeae2;
-  border-radius: 1.5rem;
-  padding: 1.2rem;
-  box-shadow: 0 10px 30px rgba(18, 42, 29, 0.04);
+.canvas-dot-grid {
+  background-image: radial-gradient(#27272a 1px, transparent 1px);
+  background-size: 20px 20px;
 }
 
-.chip {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid #dce7df;
+/* Custom range slider styling for dark developer UI */
+input[type="range"].studio-slider {
+  -webkit-appearance: none;
+  appearance: none;
+  height: 4px;
   border-radius: 9999px;
-  padding: 0.45rem 0.8rem;
-  font-size: 0.8rem;
-  font-weight: 600;
+  background: #27272a;
+  outline: none;
 }
 
-.button-primary:hover,
-.button-secondary:hover,
-.chip:hover {
-  transform: translateY(-1px);
+input[type="range"].studio-slider::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #6366f1;
+  border: 2px solid #f4f4f5;
+  cursor: pointer;
+}
+
+input[type="range"].studio-slider::-moz-range-thumb {
+  width: 14px;
+  height: 14px;
+  border-radius: 9999px;
+  background: #6366f1;
+  border: 2px solid #f4f4f5;
+  cursor: pointer;
+}
+
+/* Shared Stitch studio helper classes */
+.studio-card {
+  background-color: #111113;
+  border: 1px solid #27272a;
+  border-radius: 6px;
+}
+
+.studio-button-primary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  background-color: #4f46e5;
+  color: #ffffff;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  transition: background-color 100ms ease-out, border-color 100ms ease-out;
+}
+
+.studio-button-primary:hover:not(:disabled) {
+  background-color: #6366f1;
+}
+
+.studio-button-primary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.studio-button-secondary {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 6px 12px;
+  border-radius: 6px;
+  background-color: #18181b;
+  color: #f4f4f5;
+  border: 1px solid #27272a;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 500;
+  transition: background-color 100ms ease-out, border-color 100ms ease-out;
+}
+
+.studio-button-secondary:hover:not(:disabled) {
+  background-color: #27272a;
+  border-color: #71717a;
+}
+
+.studio-button-secondary:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.loading-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid rgba(244, 244, 245, 0.25);
+  border-top-color: #6366f1;
+  border-radius: 9999px;
+  animation: studio-spin 0.7s linear infinite;
+}
+
+@keyframes studio-spin {
+  to {
+    transform: rotate(360deg);
+  }
 }

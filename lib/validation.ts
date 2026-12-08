@@ -58,3 +58,18 @@ export const sessionSchema = z.object({
   id: z.string().uuid().optional(),
   createdAt: z.string().datetime().optional()
 });
+
+export const signUpSchema = z.object({
+  fullName: z.string().trim().min(2, "Enter your full name.").max(100),
+  email: z.string().trim().email("Enter a valid email address.").max(254),
+  password: z.string().min(8, "Use at least 8 characters.").max(128)
+});
+
+export const loginSchema = z.object({
+  email: z.string().trim().email("Enter a valid email address.").max(254),
+  password: z.string().min(1, "Enter your password.").max(128)
+});
+
+export const forgotPasswordSchema = z.object({
+  email: z.string().trim().email("Enter a valid email address.").max(254)
+});

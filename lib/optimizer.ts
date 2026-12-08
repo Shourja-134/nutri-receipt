@@ -13,6 +13,15 @@ type Candidate = {
 };
 
 const rounded = (value: number) => Math.round((value + Number.EPSILON) * 100) / 100;
+
+export function formatSavingsDelta(savings: number): string {
+  const normalized = rounded(savings);
+  if (normalized < 0) {
+    return `+$${Math.abs(normalized).toFixed(2)} more`;
+  }
+  return `$${normalized.toFixed(2)} less`;
+}
+
 const overlaps = (left: string[], right: string[]) => left.some((item) => right.includes(item));
 
 function candidateFor(original: Product, replacement: Product, input: OptimizeInput): Candidate | null {

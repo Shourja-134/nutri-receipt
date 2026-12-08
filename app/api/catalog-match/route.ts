@@ -1,9 +1,13 @@
 import { NextResponse } from "next/server";
+import { requireAuth } from "@/lib/auth";
 import { products } from "@/lib/catalog";
 import { apiError } from "@/lib/http";
 import { catalogMatchSchema } from "@/lib/validation";
 
-const normalise = (value: string) => value.toLowerCase().replace(/[^a-z0-9 ]/g, " ").trim().split(/\s+/).filter(Boolean);
+export const runtime = "nodejs";
+
+const normalise = (value: string) =>
+  value.toLowerCase().replace(/[^a-z0-9 ]/g, " ").trim().split(/\s+/).filter(Boolean);
 
 function confidence(label: string, name: string) {
   const words = normalise(label);
@@ -13,6 +17,9 @@ function confidence(label: string, name: string) {
 
 export async function POST(request: Request) {
   try {
+    const auth = await requireAuth(request);
+    if (auth.errorResponse) return auth.errorResponse;
+
     const { lines } = catalogMatchSchema.parse(await request.json());
 
     const matches = lines.map((line) => ({

@@ -5,3 +5,8 @@ out
 .env.local
 npm-debug.log*
 .DS_Store
+tsconfig.tsbuildinfo
+data/store.json
+data/*.db
+data/*.db-wal
+data/*.db-shm
