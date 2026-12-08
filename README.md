@@ -1,25 +1,22 @@
-# Nutri-Receipt AI (Clean Rebuild)
+# Nutri-Receipt
 
-This project is a clean, understandable rebuild of the Nutri-Receipt AI experience. It keeps the same MVP flow as the reference app:
+> **Demo Project for Practice** — Deterministic healthy grocery swap recommendations built with Next.js, TypeScript, and Node's built-in SQLite.
 
-- choose preferences
-- create or upload a basket
-- review receipt lines
-- get deterministic healthy swap recommendations
-- apply or dismiss recommendations
-- capture anonymous feedback
+**Live Demo:** [https://nutri-receipt-ai.vercel.app/](https://nutri-receipt-ai.vercel.app/)
 
-## Local run
+![Nutri-Receipt preview](./Nutri_2.0_Png.png)
 
-```bash
-npm install
-cp .env.example .env.local
-npm run dev
-```
+---
 
-Then open : http://localhost:3000.
+## Overview
 
-Remote Host: https://nutri-receipt-ai.vercel.app/
+Nutri-Receipt helps shoppers discover practical, budget-aware grocery swaps grounded in deterministic nutrition, prep-time, dietary, and allergen rules—while letting you protect favorite comfort foods.
 
-![image alt](https://github.com/Shourja-134/nutri-receipt-ai/blob/c386e66212b385f49cc7097ec1f6bcf24586e078/Nutri_1.png)
+### User Flow
 
+1. **Authenticate** — Create an account or sign in via HTTP-only signed session cookies backed by `node:sqlite`.
+2. **Set Preferences** — Choose an optimization priority (`save`, `balanced`, or `health`), max prep time, dietary tags, and allergens to avoid.
+3. **Create or Scan a Basket** — Start with a sample basket, add items manually, or upload a receipt photo for OCR extraction (with seamless fallback to manual receipt review).
+4. **Review Receipt Lines** — Verify, edit, or add parsed items before matching them to the product catalog.
+5. **Explore Smart Swaps** — Get rule-verified alternatives with price differences, nutrition gains, and optional AI or template explanations.
+6. **Apply & Track Feedback** — Apply individual swaps or apply all at once while recording accepted/dismissed feedback.
