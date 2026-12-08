@@ -1,8 +1,8 @@
-# Nutri-Receipt AI (Clean Rebuild)
+# Nutri-Receipt
 
 // Demo Project for Practice 
 
-This project is a clean, understandable rebuild of the Nutri-Receipt experience. It keeps the same MVP flow as the reference app:
+This project is a clean, understandable build of the Nutri-Receipt experience. It keeps the flow as the app as follows :
 - choose preferences
 - create or upload a basket
 - review receipt lines
