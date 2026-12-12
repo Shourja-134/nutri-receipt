@@ -1,22 +1,107 @@
 "use client";
 
-import type { OptimizationResult, Recommendation } from "@/lib/types";
+import type { OptimizationResult, Product, Recommendation } from "@/lib/types";
 import { formatSavingsDelta } from "@/lib/optimizer";
-import { MaterialIcon } from "@/components/studio/StudioPrimitives";
+import {
+  ArrowRight,
+  Check,
+  Cookie,
+  CornerDownRight,
+  CupSoda,
+  Leaf,
+  Package,
+  RefreshCw,
+  Snowflake,
+  Sparkles,
+  Star,
+  TrendingUp,
+  Utensils,
+  Wheat
+} from "lucide-react";
+
+function CategoryThumb({
+  category,
+  tone
+}: {
+  category?: Product["category"];
+  tone: "muted" | "emerald";
+}) {
+  const Icon =
+    category === "breakfast"
+      ? Wheat
+      : category === "drink"
+      ? CupSoda
+      : category === "snack"
+      ? Cookie
+      : category === "frozen"
+      ? Snowflake
+      : category === "staple"
+      ? Utensils
+      : Package;
+
+  return (
+    <span
+      className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 border ${
+        tone === "emerald"
+          ? "bg-emerald-500/15 border-emerald-400/35 text-emerald-300 shadow-[0_0_14px_rgba(16,185,129,0.2)]"
+          : "bg-slate-800/80 border-white/10 text-zinc-400"
+      }`}
+    >
+      <Icon className="w-5 h-5" />
+    </span>
+  );
+}
+
+function warningChipFor(product?: Product): { label: string; tone: "rose" | "amber" } {
+  if (!product) return { label: "Lower nutrition", tone: "amber" };
+  if (product.id === "sugary-cereal" || product.id === "soda") {
+    return { label: "High added sugar", tone: "rose" };
+  }
+  if (product.id === "instant-noodles") {
+    return { label: "High sodium", tone: "amber" };
+  }
+  if (product.id === "potato-chips" || product.id === "frozen-pizza") {
+    return { label: "Saturated fats", tone: "amber" };
+  }
+  if (product.id === "white-bread") {
+    return { label: "Refined grains", tone: "amber" };
+  }
+  return { label: `Score ${product.nutritionScore}/10`, tone: "amber" };
+}
+
+function benefitLabelFor(product?: Product): string {
+  if (!product) return "Rule-verified swap";
+  if (product.id === "rolled-oats") return "High fiber • Low glycemic";
+  if (product.id === "whole-wheat-pasta") return "Whole grain • Low sodium";
+  if (product.id === "roasted-chickpeas") return "Protein rich • Baked";
+  if (product.id === "sparkling-water") return "Zero sugar • Hydrating";
+  if (product.id === "wholegrain-bread") return "Wholegrain • High fiber";
+  if (product.id === "frozen-vegetable-mix") return "Plant-rich • Quick prep";
+  const tags = product.tags.slice(0, 2).map((t) => t.replace(/-/g, " "));
+  return tags.length > 0 ? tags.join(" • ") : `Score ${product.nutritionScore}/10`;
+}
+
+function fiberGainFor(item: Recommendation, replacement?: Product): number {
+  const hasHighFiber = replacement?.tags.includes("high-fibre");
+  return hasHighFiber ? Math.max(5, Math.round(item.nutritionGain)) : Math.max(2, Math.round(item.nutritionGain * 0.6));
+}
 
 export function ResultsPanel({
   result,
   names,
+  productMap,
   applied,
   onApply,
   onApplyAll,
   onRestart,
   explanations,
   explainingId,
-  onExplain
+  onExplain,
+  shimmering = false
 }: {
   result: OptimizationResult;
   names: Map<string, string>;
+  productMap?: Map<string, Product>;
   applied: Set<string>;
   onApply: (original: string) => void;
   onApplyAll: () => void;
@@ -24,226 +109,308 @@ export function ResultsPanel({
   explanations?: Record<string, { text: string; source: string }>;
   explainingId?: string | null;
   onExplain?: (item: Recommendation) => void;
+  shimmering?: boolean;
 }) {
-  const appliedSavings = result.recommendations
-    .filter((item) => applied.has(item.originalProductId))
-    .reduce((total, item) => total + item.savings, 0);
+  const activeRecommendations = result.recommendations.filter((item) =>
+    applied.has(item.originalProductId)
+  );
+
+  const appliedSavings = activeRecommendations.reduce((total, item) => total + item.savings, 0);
+  const roundedSavings = Math.round((appliedSavings + Number.EPSILON) * 100) / 100;
+  const pctReduction =
+    result.totals.current > 0
+      ? Math.max(0, Math.round((roundedSavings / result.totals.current) * 100))
+      : 0;
+
+  const fiberGained = activeRecommendations.reduce(
+    (sum, item) => sum + fiberGainFor(item, productMap?.get(item.replacementProductId)),
+    0
+  );
+  const scorePts = activeRecommendations.reduce(
+    (sum, item) => sum + Math.round(item.nutritionGain * 1.15),
+    0
+  );
+  const grade =
+    scorePts >= 22 ? "A-" : scorePts >= 15 ? "B+" : scorePts >= 8 ? "B" : scorePts > 0 ? "B-" : "C";
 
   return (
-    <section className="space-y-gutter-lg">
-      {/* Impact Summary Card */}
-      <div
-        className="studio-card border-t-2 border-t-ai p-gutter-xl space-y-gutter-lg"
-        aria-live="polite"
-      >
-        <div className="flex flex-wrap items-start justify-between gap-gutter-md">
-          <div>
-            <p className="font-label text-label-sm uppercase tracking-wider text-ai">
-              Your basket impact · Step 03
+    <section className="space-y-4 animate-stage-enter" aria-live="polite">
+      {/* Hero Summary Card */}
+      <div className="studio-card aurora-emerald-panel specular-emerald border-emerald-400/35 p-5 sm:p-6 space-y-5">
+        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-5">
+          <div className="space-y-2 min-w-0">
+            <p className="inline-flex items-center gap-2 font-label text-xs uppercase tracking-wider font-semibold text-emerald-400">
+              <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 text-emerald-400 beacon-dot" />
+              Optimized Swaps Ready
             </p>
-            <h2 className="mt-gutter-xs font-headline text-headline-md text-on-surface">
-              Make the change that fits
+            <h2 className="font-headline text-2xl sm:text-3xl font-bold tracking-tight text-zinc-50 leading-tight">
+              {roundedSavings < 0 ? (
+                <>
+                  Health upgrade:{" "}
+                  <span className="font-mono text-amber-300 tabular-nums">
+                    +${Math.abs(roundedSavings).toFixed(2)}
+                  </span>{" "}
+                  on this basket.
+                </>
+              ) : (
+                <>
+                  You’re saving{" "}
+                  <span className="font-mono text-emerald-400 tabular-nums">
+                    ${roundedSavings.toFixed(2)}
+                  </span>{" "}
+                  on this basket.
+                </>
+              )}
             </h2>
-            <p className="mt-gutter-xs max-w-md font-body text-body-md text-on-surface-variant">
-              Apply swaps below to update your basket total. Every recommendation respects your rules.
+            <p className="font-body text-xs sm:text-sm text-zinc-300">
+              {activeRecommendations.length} of {result.recommendations.length} swaps accepted •{" "}
+              {roundedSavings >= 0
+                ? `Your basket cost reduced by ${pctReduction}%`
+                : "Maximizing nutrition density"}{" "}
+              • +{fiberGained}g total fiber added
             </p>
           </div>
-          <div
-            className={`rounded-md border px-gutter-lg py-gutter-sm text-right shrink-0 ${
-              result.totals.savings < 0
-                ? "bg-logic/15 border-logic/30"
-                : "bg-success/15 border-success/30"
-            }`}
-          >
-            <p
-              className={`font-label text-label-sm uppercase tracking-wider ${
-                result.totals.savings < 0 ? "text-logic" : "text-success"
-              }`}
-            >
-              {result.totals.savings < 0 ? "Health upgrade cost" : "Available savings"}
-            </p>
-            <strong
-              className={`mt-0.5 block font-mono text-xl tabular-nums ${
-                result.totals.savings < 0 ? "text-logic" : "text-success"
-              }`}
-            >
-              {result.totals.savings < 0
-                ? `+$${Math.abs(result.totals.savings).toFixed(2)}`
-                : `$${result.totals.savings.toFixed(2)}`}
-            </strong>
+
+          {/* 3 Nested Glass KPI Tiles */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5 shrink-0">
+            <div className="studio-card-inset specular-emerald p-3.5 min-w-[124px]">
+              <div className="flex items-center gap-1.5 text-zinc-400">
+                <TrendingUp className="w-3.5 h-3.5 text-emerald-400" />
+                <span className="font-label text-xs">Total Saved</span>
+              </div>
+              <strong
+                className={`mt-1.5 block font-mono text-lg font-bold tabular-nums ${
+                  roundedSavings < 0 ? "text-amber-300" : "text-emerald-300"
+                }`}
+              >
+                {roundedSavings < 0
+                  ? `+$${Math.abs(roundedSavings).toFixed(2)}`
+                  : `$${roundedSavings.toFixed(2)}`}
+              </strong>
+              <span className="font-body text-xs text-zinc-400">
+                {roundedSavings < 0 ? "Health upgrade" : `${pctReduction}% reduction`}
+              </span>
+            </div>
+
+            <div className="studio-card-inset specular-sky p-3.5 min-w-[124px]">
+              <div className="flex items-center gap-1.5 text-zinc-400">
+                <Leaf className="w-3.5 h-3.5 text-sky-400" />
+                <span className="font-label text-xs">Fiber Gained</span>
+              </div>
+              <strong className="mt-1.5 block font-mono text-lg font-bold text-sky-300 tabular-nums">
+                +{fiberGained}g
+              </strong>
+              <span className="font-body text-xs text-zinc-400">
+                {fiberGained >= 12 ? "Daily target met" : "Fiber boost"}
+              </span>
+            </div>
+
+            <div className="studio-card-inset specular-violet p-3.5 min-w-[128px]">
+              <div className="flex items-center gap-1.5 text-zinc-400">
+                <Star className="w-3.5 h-3.5 text-violet-400" />
+                <span className="font-label text-xs">Nutrition Score</span>
+              </div>
+              <strong className="mt-1.5 block font-mono text-lg font-bold text-violet-300 tabular-nums">
+                +{scorePts} pts
+              </strong>
+              <span className="font-body text-xs text-emerald-300 font-medium">{grade} Grade</span>
+            </div>
           </div>
         </div>
-
-        <div className="grid gap-gutter-sm sm:grid-cols-3">
-          <div className="rounded-md border border-outline-variant bg-surface-container-high p-gutter-md">
-            <p className="font-label text-label-sm text-on-surface-variant">Current basket</p>
-            <strong className="mt-1 block font-mono text-lg text-on-surface tabular-nums">
-              ${result.totals.current.toFixed(2)}
-            </strong>
-          </div>
-          <div className="rounded-md border border-outline-variant bg-surface-container-high p-gutter-md">
-            <p className="font-label text-label-sm text-on-surface-variant">After applied swaps</p>
-            <strong className="mt-1 block font-mono text-lg text-on-surface tabular-nums">
-              ${(result.totals.current - appliedSavings).toFixed(2)}
-            </strong>
-          </div>
-          <div className="rounded-md border border-accent/40 bg-primary/15 p-gutter-md">
-            <p className="font-label text-label-sm text-accent">
-              {appliedSavings < 0 ? "Added cost" : "Saved so far"}
-            </p>
-            <strong className="mt-1 block font-mono text-lg text-accent tabular-nums">
-              {appliedSavings < 0
-                ? `+$${Math.abs(appliedSavings).toFixed(2)}`
-                : `$${appliedSavings.toFixed(2)}`}
-            </strong>
-          </div>
-        </div>
-
-        <p className="font-mono text-mono-xs text-on-surface-variant">
-          {applied.size === 0
-            ? "No swaps applied yet."
-            : appliedSavings > 0
-            ? `$${appliedSavings.toFixed(2)} saved with the swaps you applied.`
-            : appliedSavings < 0
-            ? `+$${Math.abs(appliedSavings).toFixed(2)} extra for the healthier swaps you applied.`
-            : "$0.00 price change with the swaps you applied."}
-        </p>
       </div>
 
-      {result.recommendations.length > 0 && (
-        <button type="button" className="studio-button-primary w-full h-9" onClick={onApplyAll}>
-          <MaterialIcon name="done_all" className="text-[16px]" />
+      {/* Empty State */}
+      {result.recommendations.length === 0 && (
+        <div className="studio-card p-8 text-center">
+          <span
+            className="mx-auto grid h-11 w-11 place-items-center rounded-xl bg-emerald-500/15 border border-emerald-400/35 text-emerald-300"
+            aria-hidden="true"
+          >
+            <Check className="w-5 h-5" />
+          </span>
+          <h3 className="mt-3 font-title text-base font-semibold text-zinc-100">
+            Your basket already fits your rules
+          </h3>
+          <p className="mt-1 font-body text-xs sm:text-sm text-zinc-400 max-w-md mx-auto">
+            We didn’t find a verified swap that would improve your basket under your current rules.
+            Adjust your preferences in the Rules Inspector or add more items.
+          </p>
+        </div>
+      )}
+
+      {/* Bulk Accept Action (when not all applied) */}
+      {result.recommendations.length > 0 && applied.size < result.recommendations.length && (
+        <button type="button" className="studio-button-emerald w-full h-10" onClick={onApplyAll}>
+          <Check className="w-4 h-4" />
           <span>
-            Apply all {result.recommendations.length} eligible{" "}
+            Accept all {result.recommendations.length} verified{" "}
             {result.recommendations.length === 1 ? "swap" : "swaps"}
           </span>
         </button>
       )}
 
-      {result.recommendations.length === 0 && (
-        <div className="studio-card p-gutter-xl text-center">
-          <span
-            className="mx-auto grid h-10 w-10 place-items-center rounded-md bg-success/15 border border-success/30 text-success"
-            aria-hidden="true"
-          >
-            <MaterialIcon name="check" className="text-[20px]" />
-          </span>
-          <h3 className="mt-gutter-md font-title text-title-md text-on-surface">
-            Your basket already fits your rules
-          </h3>
-          <p className="mt-gutter-xs font-body text-body-md text-on-surface-variant">
-            We didn’t find a verified swap that would improve your basket. You can adjust your
-            preferences or start with different items.
-          </p>
-        </div>
-      )}
-
-      <div className="space-y-gutter-md">
+      {/* Swap Comparison Rows */}
+      <div className="space-y-3">
         {result.recommendations.map((item) => {
           const isApplied = applied.has(item.originalProductId);
+          const original = productMap?.get(item.originalProductId);
+          const replacement = productMap?.get(item.replacementProductId);
+          const warning = warningChipFor(original);
+          const benefit = benefitLabelFor(replacement);
           const explanation = explanations?.[item.originalProductId];
           const isExplaining = explainingId === item.originalProductId;
 
           return (
             <article
               key={item.originalProductId}
-              className={`studio-card border-t-2 p-gutter-lg transition-colors duration-state-change ${
+              className={`studio-card p-3.5 sm:p-4 space-y-3 transition-all duration-200 ${
+                shimmering ? "optimize-shimmer" : ""
+              } ${
                 isApplied
-                  ? "border-accent border-t-success ring-1 ring-accent/35"
-                  : "border-t-trigger hover:border-outline"
+                  ? "specular-emerald border-emerald-400/35"
+                  : "border-white/10 opacity-80"
               }`}
             >
-              <div className="flex items-start justify-between gap-gutter-md">
-                <div className="min-w-0">
-                  <p className="font-label text-label-sm uppercase tracking-wider text-on-surface-variant">
-                    Swap candidate
-                  </p>
-                  <p className="mt-1 font-body text-body-sm text-on-surface-variant line-through">
-                    {names.get(item.originalProductId) ?? item.originalProductId}
-                  </p>
-                  <h3 className="mt-0.5 font-title text-title-md text-on-surface flex items-center gap-gutter-xs">
-                    <MaterialIcon name="arrow_forward" className="text-[16px] text-trigger" />
-                    <span>{names.get(item.replacementProductId) ?? item.replacementProductId}</span>
-                  </h3>
-                </div>
-                <span
-                  className={`shrink-0 rounded border px-gutter-sm py-0.5 font-mono text-mono-xs tabular-nums ${
-                    item.savings < 0
-                      ? "bg-logic/15 border-logic/30 text-logic"
-                      : "bg-success/15 border-success/30 text-success"
-                  }`}
-                >
-                  {formatSavingsDelta(item.savings)}
-                </span>
-              </div>
-
-              <div className="mt-gutter-md flex flex-wrap gap-gutter-sm">
-                <span className="px-gutter-sm py-0.5 rounded bg-surface-container-high border border-outline-variant font-mono text-mono-xs text-ai">
-                  +{item.nutritionGain} nutrition
-                </span>
-                <span className="px-gutter-sm py-0.5 rounded bg-surface-container-high border border-outline-variant font-label text-label-sm text-on-surface-variant">
-                  Fits preferences
-                </span>
-                <span className="px-gutter-sm py-0.5 rounded bg-surface-container-high border border-outline-variant font-label text-label-sm text-on-surface-variant">
-                  No extra prep
-                </span>
-              </div>
-
-              {explanation ? (
-                <div className="mt-gutter-md rounded bg-surface-container-high border border-outline-variant p-gutter-md space-y-1">
-                  <div className="flex items-center justify-between">
-                    <span className="font-label text-label-sm text-ai uppercase tracking-wider">
-                      Grounded Explanation ({explanation.source})
+              <div className="grid grid-cols-1 lg:grid-cols-[1fr_144px_1fr] items-center gap-3">
+                {/* Left: Current Item Glass Card */}
+                <div className="studio-card-inset p-3.5 flex items-start gap-3">
+                  <CategoryThumb category={original?.category} tone="muted" />
+                  <div className="min-w-0 flex-1">
+                    <p className="font-label text-xs uppercase tracking-wider text-zinc-500">
+                      Current item
+                    </p>
+                    <h3 className="font-title text-sm font-semibold text-zinc-200 truncate">
+                      {names.get(item.originalProductId) ?? item.originalProductId}
+                    </h3>
+                    <p className="font-mono text-xs text-zinc-400 tabular-nums mt-0.5">
+                      {original?.packSizeLabel ?? "Standard"} • $
+                      {(original?.price ?? 0).toFixed(2)}
+                    </p>
+                    <span
+                      className={`mt-2 inline-block px-2 py-0.5 rounded-md border font-label text-xs font-medium ${
+                        warning.tone === "rose"
+                          ? "bg-rose-500/15 border-rose-400/35 text-rose-300"
+                          : "bg-amber-500/15 border-amber-400/35 text-amber-300"
+                      }`}
+                    >
+                      {warning.label}
                     </span>
                   </div>
-                  <p className="font-body text-body-sm text-on-surface">{explanation.text}</p>
                 </div>
-              ) : (
-                <p className="mt-gutter-md font-body text-body-sm text-on-surface-variant">
-                  A verified alternative that fits the rules you selected.
-                </p>
-              )}
 
-              <div className="mt-gutter-md flex flex-wrap items-center gap-gutter-sm">
-                <button
-                  type="button"
-                  aria-pressed={isApplied}
-                  className={
-                    isApplied
-                      ? "studio-button-secondary flex-1 h-8"
-                      : "studio-button-primary flex-1 h-8"
-                  }
-                  onClick={() => onApply(item.originalProductId)}
-                >
-                  <MaterialIcon name={isApplied ? "undo" : "check"} className="text-[15px]" />
-                  <span>{isApplied ? "Applied · Undo" : "Apply swap"}</span>
-                </button>
-
-                {onExplain && (
-                  <button
-                    type="button"
-                    disabled={isExplaining}
-                    onClick={() => onExplain(item)}
-                    className="studio-button-secondary h-8 shrink-0"
+                {/* Center Bridge: Directional Glow Arrow */}
+                <div className="flex flex-col items-center justify-center gap-1.5 px-1 py-1">
+                  <span
+                    className={`inline-flex items-center gap-1 font-mono text-xs font-semibold tabular-nums ${
+                      item.savings < 0 ? "text-amber-300" : "text-cyan-300"
+                    }`}
                   >
-                    <MaterialIcon name="psychology" className="text-[15px] text-ai" />
-                    <span>{isExplaining ? "Explaining..." : "Explain"}</span>
-                  </button>
-                )}
+                    <CornerDownRight className="w-3.5 h-3.5" />
+                    <span>
+                      {item.savings < 0
+                        ? formatSavingsDelta(item.savings)
+                        : `Swap to save $${item.savings.toFixed(2)}`}
+                    </span>
+                  </span>
+
+                  <div className="flex items-center w-full gap-1">
+                    <div className="swap-flow-track flex-1" />
+                    <ArrowRight className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  </div>
+
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-400/35 font-label text-xs font-medium text-emerald-300">
+                    <Sparkles className="w-3 h-3" />
+                    <span>Verified Swap</span>
+                  </span>
+                </div>
+
+                {/* Right: Recommended Swap Glass Card */}
+                <div
+                  className={`rounded-xl p-3.5 border flex items-start justify-between gap-3 transition-colors ${
+                    isApplied
+                      ? "bg-emerald-500/[0.08] border-emerald-400/35 shadow-[inset_0_1px_0_rgba(167,243,208,0.12)]"
+                      : "studio-card-inset"
+                  }`}
+                >
+                  <div className="flex items-start gap-3 min-w-0">
+                    <CategoryThumb category={replacement?.category} tone="emerald" />
+                    <div className="min-w-0">
+                      <p className="font-label text-xs uppercase tracking-wider text-emerald-300 font-semibold">
+                        Recommended swap
+                      </p>
+                      <h3 className="font-title text-sm font-semibold text-zinc-50 truncate">
+                        {names.get(item.replacementProductId) ?? item.replacementProductId}
+                      </h3>
+                      <p className="font-mono text-xs text-zinc-300 tabular-nums mt-0.5">
+                        {replacement?.packSizeLabel ?? "Verified"} • $
+                        {(replacement?.price ?? 0).toFixed(2)}
+                      </p>
+                      <span className="mt-2 inline-block px-2 py-0.5 rounded-md bg-emerald-500/15 border border-emerald-400/35 font-label text-xs font-medium text-emerald-200">
+                        {benefit}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-col items-end gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      aria-pressed={isApplied}
+                      onClick={() => onApply(item.originalProductId)}
+                      className={
+                        isApplied
+                          ? "studio-button-emerald px-3 py-1.5 min-h-[30px]"
+                          : "studio-button-secondary px-3 py-1.5 min-h-[30px]"
+                      }
+                    >
+                      {isApplied ? (
+                        <>
+                          <Check className="w-3.5 h-3.5" />
+                          <span>Accepted</span>
+                        </>
+                      ) : (
+                        <span>+ Accept</span>
+                      )}
+                    </button>
+
+                    {onExplain && (
+                      <button
+                        type="button"
+                        disabled={isExplaining}
+                        onClick={() => onExplain(item)}
+                        className="px-2.5 py-1 rounded-lg bg-slate-900/80 hover:bg-slate-800 border border-white/10 font-label text-xs text-violet-300 transition-colors disabled:opacity-50"
+                      >
+                        {isExplaining ? "Explaining..." : "✦ Explain"}
+                      </button>
+                    )}
+                  </div>
+                </div>
               </div>
+
+              {explanation && (
+                <div className="rounded-xl bg-violet-500/10 border border-violet-400/30 px-3.5 py-2.5 text-xs text-zinc-200 flex items-start justify-between gap-3">
+                  <div>
+                    <span className="font-semibold text-violet-300 mr-1.5">
+                      Grounded Explanation ({explanation.source}):
+                    </span>
+                    <span>{explanation.text}</span>
+                  </div>
+                </div>
+              )}
             </article>
           );
         })}
       </div>
 
       {result.exclusions.length > 0 && (
-        <div className="rounded-md bg-logic/10 border border-logic/30 p-gutter-md font-body text-body-sm text-logic">
-          Some items stay as they are because there is no verified swap that fits your rules.
+        <div className="rounded-xl bg-amber-500/10 border border-amber-400/30 px-4 py-3 font-body text-xs text-amber-200">
+          {result.exclusions.length}{" "}
+          {result.exclusions.length === 1 ? "item stays" : "items stay"} unchanged due to comfort
+          food locks or your active dietary/prep rules.
         </div>
       )}
 
-      <button type="button" onClick={onRestart} className="studio-button-secondary w-full h-9">
-        <MaterialIcon name="refresh" className="text-[16px]" />
+      <button type="button" onClick={onRestart} className="studio-button-secondary w-full h-10">
+        <RefreshCw className="w-4 h-4" />
         <span>Start a new basket</span>
       </button>
     </section>

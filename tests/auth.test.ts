@@ -95,6 +95,21 @@ describe("SQLite authentication and sessions", () => {
       })
     );
     expect(badLogin.status).toBe(401);
+    const badLoginBody = await badLogin.json();
+
+    const unknownEmailLogin = await loginPost(
+      new Request("http://localhost/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          email: "unregistered@example.com",
+          password: "wrong-password"
+        })
+      })
+    );
+    expect(unknownEmailLogin.status).toBe(401);
+    expect(await unknownEmailLogin.json()).toEqual(badLoginBody);
+    expect(badLoginBody).toEqual({ error: "Invalid email or password." });
 
     const goodLogin = await loginPost(
       new Request("http://localhost/api/auth/login", {

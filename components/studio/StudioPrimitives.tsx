@@ -269,17 +269,25 @@ export function MaterialIcon({
 export function StudioLogoMark() {
   return (
     <div
-      className="w-7 h-7 rounded bg-primary/15 border border-accent/40 flex items-center justify-center shrink-0"
+      className="w-8 h-8 rounded-lg bg-gradient-to-br from-emerald-500/25 via-emerald-500/10 to-teal-500/20 border border-emerald-400/40 shadow-[0_0_18px_rgba(16,185,129,0.28)] flex items-center justify-center shrink-0"
       aria-hidden="true"
     >
-      <svg width="15" height="15" viewBox="0 0 16 16" fill="none" xmlns="http://www.w3.org/2000/svg">
-        <rect x="2" y="2" width="4" height="4" rx="1" fill="#6366F1" />
-        <rect x="10" y="2" width="4" height="4" rx="1" fill="#A1A1AA" />
-        <rect x="6" y="10" width="4" height="4" rx="1" fill="#6366F1" />
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
         <path
-          d="M4 6V8C4 8.55228 4.44772 9 5 9H8M12 6V8C12 8.55228 11.5523 9 11 9H8M8 9V10"
-          stroke="#71717A"
-          strokeWidth="1.25"
+          d="M6 3.5L8 2L10 3.5L12 2L14 3.5L16 2L18 3.5V20.5L16 19L14 20.5L12 19L10 20.5L8 19L6 20.5V3.5Z"
+          stroke="#34D399"
+          strokeWidth="1.75"
+          strokeLinejoin="round"
+          fill="rgba(16, 185, 129, 0.14)"
+        />
+        <path
+          d="M9.5 14.5C9.5 11.2 12 9 15 9C15 12 12.8 14.5 9.5 14.5Z"
+          fill="#34D399"
+        />
+        <path
+          d="M9.5 14.5L13 11"
+          stroke="#052E16"
+          strokeWidth="1.4"
           strokeLinecap="round"
         />
       </svg>
@@ -289,24 +297,42 @@ export function StudioLogoMark() {
 
 export function StudioStatusBadge({
   children,
-  tone = "neutral"
+  tone = "neutral",
+  pulse = false
 }: {
   children: ReactNode;
   tone?: "neutral" | "success" | "accent" | "logic" | "error";
+  pulse?: boolean;
 }) {
   const toneClasses = {
-    neutral: "bg-surface-container-high border-outline-variant text-on-surface-variant",
-    success: "bg-success/15 border-success/30 text-success",
-    accent: "bg-primary/15 border-accent/40 text-accent",
-    logic: "bg-logic/15 border-logic/30 text-logic",
-    error: "bg-error/15 border-error/30 text-error"
+    neutral: "bg-slate-900/70 border-white/10 text-zinc-300",
+    success:
+      "bg-emerald-500/15 border-emerald-400/35 text-emerald-300 shadow-[0_0_16px_rgba(16,185,129,0.18)]",
+    accent:
+      "bg-violet-500/15 border-violet-400/40 text-violet-200 shadow-[0_0_16px_rgba(139,92,246,0.2)]",
+    logic: "bg-amber-500/15 border-amber-400/35 text-amber-300",
+    error: "bg-rose-500/15 border-rose-400/35 text-rose-300"
+  }[tone];
+
+  const dotColor = {
+    neutral: "bg-zinc-400 text-zinc-400",
+    success: "bg-emerald-400 text-emerald-400",
+    accent: "bg-violet-400 text-violet-400",
+    logic: "bg-amber-400 text-amber-400",
+    error: "bg-rose-400 text-rose-400"
   }[tone];
 
   return (
     <span
       role="status"
-      className={`inline-flex items-center px-gutter-sm py-0.5 rounded border font-label text-label-sm shrink-0 ${toneClasses}`}
+      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full border font-label text-label-sm shrink-0 ${toneClasses}`}
     >
+      {pulse && (
+        <span
+          className={`w-1.5 h-1.5 rounded-full ${dotColor} beacon-dot`}
+          aria-hidden="true"
+        />
+      )}
       {children}
     </span>
   );
