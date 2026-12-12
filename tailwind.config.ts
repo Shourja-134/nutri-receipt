@@ -52,8 +52,8 @@ const config: Config = {
         "page-margin": "16px"
       },
       fontFamily: {
-        headline: ["var(--font-inter)", "system-ui", "sans-serif"],
-        title: ["var(--font-inter)", "system-ui", "sans-serif"],
+        headline: ["var(--font-jakarta)", "var(--font-inter)", "system-ui", "sans-serif"],
+        title: ["var(--font-jakarta)", "var(--font-inter)", "system-ui", "sans-serif"],
         body: ["var(--font-inter)", "system-ui", "sans-serif"],
         label: ["var(--font-inter)", "system-ui", "sans-serif"],
         mono: ["var(--font-jetbrains-mono)", "ui-monospace", "monospace"]
