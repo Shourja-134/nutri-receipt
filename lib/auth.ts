@@ -1,7 +1,7 @@
 import crypto from "crypto";
 import { cookies } from "next/headers";
 import { NextResponse } from "next/server";
-import { getDb } from "@/lib/db";
+import { query } from "@/lib/db";
 
 export const SESSION_COOKIE_NAME = "nutri_session";
 const SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
@@ -114,22 +114,35 @@ export async function createUserAccount(input: {
   email: string;
   password: string;
 }): Promise<{ id: string; fullName: string; email: string } | null> {
-  const db = getDb();
   const id = crypto.randomUUID();
+  const trimmedName = input.fullName.trim();
   const normalizedEmail = input.email.trim().toLowerCase();
   const passwordHash = hashPassword(input.password);
   const createdAt = new Date().toISOString();
 
   try {
-    db.prepare(
+    const rows = await query<{ id: string; full_name: string; email: string }>(
       `INSERT INTO users (id, full_name, email, password_hash, created_at)
-       VALUES (?, ?, ?, ?, ?)`
-    ).run(id, input.fullName.trim(), normalizedEmail, passwordHash, createdAt);
+       VALUES ($1, $2, $3, $4, $5)
+       ON CONFLICT (email) DO NOTHING
+       RETURNING id, full_name, email`,
+      [id, trimmedName, normalizedEmail, passwordHash, createdAt]
+    );
 
-    return { id, fullName: input.fullName.trim(), email: normalizedEmail };
+    const created = rows[0];
+    if (!created || created.id !== id) {
+      return null;
+    }
+
+    return {
+      id: created.id,
+      fullName: created.full_name,
+      email: created.email
+    };
   } catch (error) {
-    const message = error instanceof Error ? error.message : "";
-    if (message.includes("UNIQUE constraint failed")) {
+    const pgCode = (error as { code?: string } | null)?.code;
+    const message = error instanceof Error ? error.message.toLowerCase() : "";
+    if (pgCode === "23505" || message.includes("unique")) {
       return null;
     }
     throw error;
@@ -140,19 +153,21 @@ export async function verifyUserCredentials(input: {
   email: string;
   password: string;
 }): Promise<{ id: string; fullName: string; email: string } | null> {
-  const db = getDb();
   const normalizedEmail = input.email.trim().toLowerCase();
 
-  const row = db
-    .prepare(
-      `SELECT id, full_name, email, password_hash
-       FROM users
-       WHERE email = ?`
-    )
-    .get(normalizedEmail) as
-    | { id: string; full_name: string; email: string; password_hash: string }
-    | undefined;
+  const rows = await query<{
+    id: string;
+    full_name: string;
+    email: string;
+    password_hash: string;
+  }>(
+    `SELECT id, full_name, email, password_hash
+     FROM users
+     WHERE email = $1`,
+    [normalizedEmail]
+  );
 
+  const row = rows[0];
   if (!row) return null;
   if (!verifyPassword(input.password, row.password_hash)) return null;
 
@@ -162,22 +177,21 @@ export async function verifyUserCredentials(input: {
 export async function createAuthSession(
   userId: string
 ): Promise<{ sessionId: string; expiresAt: Date }> {
-  const db = getDb();
   const sessionId = crypto.randomUUID();
   const now = new Date();
   const expiresAt = new Date(now.getTime() + SESSION_TTL_MS);
 
-  db.prepare(
+  await query(
     `INSERT INTO auth_sessions (id, user_id, expires_at, created_at)
-     VALUES (?, ?, ?, ?)`
-  ).run(sessionId, userId, expiresAt.toISOString(), now.toISOString());
+     VALUES ($1, $2, $3, $4)`,
+    [sessionId, userId, expiresAt.toISOString(), now.toISOString()]
+  );
 
   return { sessionId, expiresAt };
 }
 
 export async function deleteAuthSession(sessionId: string): Promise<void> {
-  const db = getDb();
-  db.prepare(`DELETE FROM auth_sessions WHERE id = ?`).run(sessionId);
+  await query(`DELETE FROM auth_sessions WHERE id = $1`, [sessionId]);
 }
 
 export async function getAuthenticatedUser(request?: Request): Promise<AuthenticatedUser | null> {
@@ -187,19 +201,21 @@ export async function getAuthenticatedUser(request?: Request): Promise<Authentic
   const sessionId = verifySessionToken(token);
   if (!sessionId) return null;
 
-  const db = getDb();
   const nowIso = new Date().toISOString();
-  const row = db
-    .prepare(
-      `SELECT u.id AS user_id, u.full_name, u.email, s.id AS session_id
-       FROM auth_sessions s
-       INNER JOIN users u ON u.id = s.user_id
-       WHERE s.id = ? AND s.expires_at > ?`
-    )
-    .get(sessionId, nowIso) as
-    | { user_id: string; full_name: string; email: string; session_id: string }
-    | undefined;
+  const rows = await query<{
+    user_id: string;
+    full_name: string;
+    email: string;
+    session_id: string;
+  }>(
+    `SELECT u.id AS user_id, u.full_name, u.email, s.id AS session_id
+     FROM auth_sessions s
+     INNER JOIN users u ON u.id = s.user_id
+     WHERE s.id = $1 AND s.expires_at > $2`,
+    [sessionId, nowIso]
+  );
 
+  const row = rows[0];
   if (!row) return null;
 
   return {

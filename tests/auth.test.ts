@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { newDb, type IMemoryDb } from "pg-mem";
 import { POST as loginPost } from "@/app/api/auth/login/route";
 import { POST as logoutPost } from "@/app/api/auth/logout/route";
 import { GET as sessionGet } from "@/app/api/auth/session/route";
@@ -7,7 +8,7 @@ import { POST as feedbackPost } from "@/app/api/feedback/route";
 import { GET as healthGet } from "@/app/api/health/route";
 import { POST as shoppingSessionPost } from "@/app/api/session/route";
 import { SESSION_COOKIE_NAME } from "@/lib/auth";
-import { closeDb, getDb } from "@/lib/db";
+import { query, resetDbState, setTestQueryExecutor, type QueryRow } from "@/lib/db";
 
 function extractSessionCookie(response: Response): string {
   const setCookie = response.headers.get("set-cookie");
@@ -21,15 +22,28 @@ function extractSessionCookie(response: Response): string {
   return `${SESSION_COOKIE_NAME}=${match[1]}`;
 }
 
-describe("SQLite authentication and sessions", () => {
+function createInMemoryPostgres(): IMemoryDb {
+  const mem = newDb();
+  const { Pool } = mem.adapters.createPg();
+  const pool = new Pool();
+  setTestQueryExecutor(async <T extends QueryRow = QueryRow>(text: string, params: readonly unknown[] = []) => {
+    const result = await pool.query(text, [...params]);
+    return (result.rows ?? []) as T[];
+  });
+  return mem;
+}
+
+describe("Neon Postgres authentication and sessions", () => {
+  let memDb: IMemoryDb;
+
   beforeEach(() => {
-    process.env.SQLITE_DB_PATH = ":memory:";
     process.env.APP_SESSION_SECRET = "test-session-secret";
-    closeDb();
+    resetDbState();
+    memDb = createInMemoryPostgres();
   });
 
   afterEach(() => {
-    closeDb();
+    resetDbState();
   });
 
   it("creates a user on signup, sets an HTTP-only cookie, and rejects duplicate emails", async () => {
@@ -71,7 +85,7 @@ describe("SQLite authentication and sessions", () => {
     expect(duplicateRes.status).toBe(409);
   });
 
-  it("authenticates valid credentials on login and rejects invalid passwords", async () => {
+  it("authenticates valid credentials on login and rejects invalid passwords or unknown emails identically", async () => {
     await signupPost(
       new Request("http://localhost/api/auth/signup", {
         method: "POST",
@@ -244,9 +258,9 @@ describe("SQLite authentication and sessions", () => {
     );
     const cookie = extractSessionCookie(signupRes);
 
-    getDb()
-      .prepare(`UPDATE auth_sessions SET expires_at = ?`)
-      .run(new Date(Date.now() - 60_000).toISOString());
+    await query(`UPDATE auth_sessions SET expires_at = $1`, [
+      new Date(Date.now() - 60_000).toISOString()
+    ]);
 
     const expiredSession = await sessionGet(
       new Request("http://localhost/api/auth/session", {
@@ -254,5 +268,7 @@ describe("SQLite authentication and sessions", () => {
       })
     );
     expect(await expiredSession.json()).toEqual({ authenticated: false, user: null });
+
+    expect(memDb.public.getTable("users")).toBeTruthy();
   });
 });

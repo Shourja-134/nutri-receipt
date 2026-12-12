@@ -1,114 +1,144 @@
-import fs from "fs";
-import path from "path";
-import type { DatabaseSync as DatabaseSyncType } from "node:sqlite";
+import crypto from "crypto";
+import { neon } from "@neondatabase/serverless";
 
-type SqliteModule = {
-  DatabaseSync: new (location: string) => DatabaseSyncType;
-};
+export type QueryRow = Record<string, unknown>;
 
-function loadSqliteModule(): SqliteModule {
-  const getBuiltinModule = (
-    process as unknown as { getBuiltinModule?: (id: string) => SqliteModule | undefined }
-  ).getBuiltinModule;
-  const mod = getBuiltinModule?.("node:sqlite");
-  if (!mod?.DatabaseSync) {
-    throw new Error("Node built-in node:sqlite is unavailable in this runtime (requires Node 22.5+).");
-  }
-  return mod;
-}
+export type QueryExecutor = <T extends QueryRow = QueryRow>(
+  text: string,
+  params?: readonly unknown[]
+) => Promise<T[]>;
+
+export const INITIAL_SCHEMA_VERSION = "001_initial_schema";
+
+const SCHEMA_STATEMENTS: readonly string[] = [
+  `CREATE TABLE IF NOT EXISTS schema_migrations (
+    version TEXT PRIMARY KEY,
+    applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`,
+  `CREATE TABLE IF NOT EXISTS users (
+    id TEXT PRIMARY KEY,
+    full_name TEXT NOT NULL,
+    email TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`,
+  `CREATE TABLE IF NOT EXISTS auth_sessions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    expires_at TIMESTAMPTZ NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_auth_sessions_user_id ON auth_sessions(user_id)`,
+  `CREATE INDEX IF NOT EXISTS idx_auth_sessions_expires_at ON auth_sessions(expires_at)`,
+  `CREATE TABLE IF NOT EXISTS sessions (
+    id TEXT PRIMARY KEY,
+    user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`,
+  `CREATE TABLE IF NOT EXISTS feedback (
+    id TEXT PRIMARY KEY,
+    session_id TEXT REFERENCES sessions(id) ON DELETE SET NULL,
+    original_product_id TEXT NOT NULL,
+    replacement_product_id TEXT NOT NULL,
+    event TEXT NOT NULL CHECK (event IN ('accepted', 'dismissed')),
+    catalog_version TEXT NOT NULL,
+    created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+  )`,
+  `CREATE INDEX IF NOT EXISTS idx_feedback_session_id ON feedback(session_id)`
+];
 
 declare global {
   // eslint-disable-next-line no-var
-  var __nutriSqliteDb: DatabaseSyncType | undefined;
+  var __nutriNeonExecutor: QueryExecutor | undefined;
   // eslint-disable-next-line no-var
-  var __nutriSqliteDbPath: string | undefined;
+  var __nutriNeonUrlHash: string | undefined;
+  // eslint-disable-next-line no-var
+  var __nutriSchemaPromise: Promise<void> | undefined;
+  // eslint-disable-next-line no-var
+  var __nutriTestExecutor: QueryExecutor | undefined;
 }
 
-export function resolveDbPath(): string {
-  return process.env.SQLITE_DB_PATH?.trim() || path.join(process.cwd(), "data", "nutri-receipt.db");
+export function resolveDatabaseEnvName(): "POSTGRES_URL" | "DATABASE_URL" | null {
+  if (process.env.POSTGRES_URL?.trim()) return "POSTGRES_URL";
+  if (process.env.DATABASE_URL?.trim()) return "DATABASE_URL";
+  return null;
 }
 
-function initializeSchema(db: DatabaseSyncType): void {
-  db.exec(`
-    PRAGMA journal_mode = WAL;
-    PRAGMA busy_timeout = 5000;
-    PRAGMA foreign_keys = ON;
-
-    CREATE TABLE IF NOT EXISTS users (
-      id TEXT PRIMARY KEY,
-      full_name TEXT NOT NULL,
-      email TEXT NOT NULL UNIQUE,
-      password_hash TEXT NOT NULL,
-      created_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS auth_sessions (
-      id TEXT PRIMARY KEY,
-      user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-      expires_at TEXT NOT NULL,
-      created_at TEXT NOT NULL
-    );
-
-    CREATE INDEX IF NOT EXISTS idx_auth_sessions_user_id ON auth_sessions(user_id);
-
-    CREATE TABLE IF NOT EXISTS sessions (
-      id TEXT PRIMARY KEY,
-      user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
-      created_at TEXT NOT NULL
-    );
-
-    CREATE TABLE IF NOT EXISTS feedback (
-      id TEXT PRIMARY KEY,
-      session_id TEXT REFERENCES sessions(id) ON DELETE SET NULL,
-      original_product_id TEXT NOT NULL,
-      replacement_product_id TEXT NOT NULL,
-      event TEXT NOT NULL CHECK (event IN ('accepted', 'dismissed')),
-      catalog_version TEXT NOT NULL,
-      created_at TEXT NOT NULL
-    );
-
-    CREATE INDEX IF NOT EXISTS idx_feedback_session_id ON feedback(session_id);
-  `);
+export function resolveDatabaseUrl(): string {
+  const url = process.env.POSTGRES_URL?.trim() || process.env.DATABASE_URL?.trim();
+  if (!url) {
+    throw new Error("Postgres connection string is not configured. Set POSTGRES_URL or DATABASE_URL.");
+  }
+  return url;
 }
 
-export function getDb(): DatabaseSyncType {
-  const dbPath = resolveDbPath();
-
-  if (globalThis.__nutriSqliteDb && globalThis.__nutriSqliteDbPath === dbPath) {
-    return globalThis.__nutriSqliteDb;
+function getQueryExecutor(): QueryExecutor {
+  if (globalThis.__nutriTestExecutor) {
+    return globalThis.__nutriTestExecutor;
   }
 
-  if (globalThis.__nutriSqliteDb) {
-    try {
-      globalThis.__nutriSqliteDb.close();
-    } catch {
-      // Ignore close errors when reconfiguring DB path
-    }
-    globalThis.__nutriSqliteDb = undefined;
-    globalThis.__nutriSqliteDbPath = undefined;
+  const connectionString = resolveDatabaseUrl();
+  const urlHash = crypto.createHash("sha256").update(connectionString).digest("hex");
+
+  if (globalThis.__nutriNeonExecutor && globalThis.__nutriNeonUrlHash === urlHash) {
+    return globalThis.__nutriNeonExecutor;
   }
 
-  if (dbPath !== ":memory:") {
-    fs.mkdirSync(path.dirname(dbPath), { recursive: true });
-  }
+  const sql = neon(connectionString);
+  const executor: QueryExecutor = async <T extends QueryRow = QueryRow>(
+    text: string,
+    params: readonly unknown[] = []
+  ): Promise<T[]> => {
+    const rows = await sql.query(text, [...params]);
+    return rows as T[];
+  };
 
-  const { DatabaseSync } = loadSqliteModule();
-  const db = new DatabaseSync(dbPath);
-  initializeSchema(db);
-
-  globalThis.__nutriSqliteDb = db;
-  globalThis.__nutriSqliteDbPath = dbPath;
-  return db;
+  globalThis.__nutriNeonExecutor = executor;
+  globalThis.__nutriNeonUrlHash = urlHash;
+  globalThis.__nutriSchemaPromise = undefined;
+  return executor;
 }
 
-export function closeDb(): void {
-  if (globalThis.__nutriSqliteDb) {
-    try {
-      globalThis.__nutriSqliteDb.close();
-    } catch {
-      // Ignore close errors during cleanup
-    }
-    globalThis.__nutriSqliteDb = undefined;
-    globalThis.__nutriSqliteDbPath = undefined;
+export async function runMigrations(executor: QueryExecutor = getQueryExecutor()): Promise<void> {
+  for (const statement of SCHEMA_STATEMENTS) {
+    await executor(statement);
   }
+  await executor(
+    `INSERT INTO schema_migrations (version)
+     VALUES ($1)
+     ON CONFLICT (version) DO NOTHING`,
+    [INITIAL_SCHEMA_VERSION]
+  );
+}
+
+export async function ensureSchema(): Promise<void> {
+  const executor = getQueryExecutor();
+  if (!globalThis.__nutriSchemaPromise) {
+    globalThis.__nutriSchemaPromise = runMigrations(executor).catch((error) => {
+      globalThis.__nutriSchemaPromise = undefined;
+      throw error;
+    });
+  }
+  await globalThis.__nutriSchemaPromise;
+}
+
+export async function query<T extends QueryRow = QueryRow>(
+  text: string,
+  params: readonly unknown[] = []
+): Promise<T[]> {
+  await ensureSchema();
+  const executor = getQueryExecutor();
+  return executor<T>(text, params);
+}
+
+export function setTestQueryExecutor(executor: QueryExecutor | null): void {
+  globalThis.__nutriTestExecutor = executor ?? undefined;
+  globalThis.__nutriSchemaPromise = undefined;
+}
+
+export function resetDbState(): void {
+  globalThis.__nutriNeonExecutor = undefined;
+  globalThis.__nutriNeonUrlHash = undefined;
+  globalThis.__nutriSchemaPromise = undefined;
+  globalThis.__nutriTestExecutor = undefined;
 }
