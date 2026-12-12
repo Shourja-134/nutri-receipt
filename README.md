@@ -33,7 +33,7 @@ Configure these in `.env.local` for local development and in **Vercel → Projec
 
 | Variable | Required | Description |
 | :--- | :--- | :--- |
-| `POSTGRES_URL` | **Yes** (or `DATABASE_URL`) | Pooled Neon Postgres connection string (checked first by `lib/db.ts`, with automatic fallback to `DATABASE_URL`). |
+| `NUTRI_RECEIPT_DB_POSTGRES_URL` | **Yes** (or `POSTGRES_URL` / `DATABASE_URL`) | Pooled Neon Postgres connection string configured by Vercel's Neon integration (checked first by `lib/db.ts`, falling back to `POSTGRES_URL` then `DATABASE_URL`). |
 | `APP_SESSION_SECRET` | **Yes** (in production) | Secret used to sign and verify the HTTP-only `nutri_session` cookie. Must be set in production (`NODE_ENV=production`). |
 | `GEMINI_API_KEY` / `OPENAI_API_KEY` | Optional | Enables AI receipt OCR parsing and swap explanations; deterministic fallback works without keys. |
 
@@ -44,4 +44,4 @@ Copy `.env.example` to `.env.local` and fill in placeholder values without commi
 An idempotent migration script is tracked at [`db/migrations/001_initial_schema.sql`](db/migrations/001_initial_schema.sql). It creates `schema_migrations`, `users`, `auth_sessions`, `sessions`, and `feedback` tables plus supporting indexes.
 
 - **Automatic cold-start initialization:** On the first database query in a serverless instance, `ensureSchema()` in `lib/db.ts` safely runs all `CREATE TABLE IF NOT EXISTS` / `CREATE INDEX IF NOT EXISTS` statements and records `001_initial_schema` in `schema_migrations`.
-- **Manual execution (recommended for production deploys):** You can also apply `db/migrations/001_initial_schema.sql` directly in the Neon SQL Editor or via `psql "$POSTGRES_URL" -f db/migrations/001_initial_schema.sql`.
+- **Manual execution (recommended for production deploys):** You can also apply `db/migrations/001_initial_schema.sql` directly in the Neon SQL Editor or via `psql "$NUTRI_RECEIPT_DB_POSTGRES_URL" -f db/migrations/001_initial_schema.sql`.

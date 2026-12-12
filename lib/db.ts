@@ -58,16 +58,33 @@ declare global {
   var __nutriTestExecutor: QueryExecutor | undefined;
 }
 
-export function resolveDatabaseEnvName(): "POSTGRES_URL" | "DATABASE_URL" | null {
-  if (process.env.POSTGRES_URL?.trim()) return "POSTGRES_URL";
-  if (process.env.DATABASE_URL?.trim()) return "DATABASE_URL";
+export type DatabaseEnvName =
+  | "NUTRI_RECEIPT_DB_POSTGRES_URL"
+  | "POSTGRES_URL"
+  | "DATABASE_URL";
+
+const DATABASE_ENV_PRIORITY: readonly DatabaseEnvName[] = [
+  "NUTRI_RECEIPT_DB_POSTGRES_URL",
+  "POSTGRES_URL",
+  "DATABASE_URL"
+];
+
+export function resolveDatabaseEnvName(): DatabaseEnvName | null {
+  for (const name of DATABASE_ENV_PRIORITY) {
+    if (process.env[name]?.trim()) {
+      return name;
+    }
+  }
   return null;
 }
 
 export function resolveDatabaseUrl(): string {
-  const url = process.env.POSTGRES_URL?.trim() || process.env.DATABASE_URL?.trim();
+  const envName = resolveDatabaseEnvName();
+  const url = envName ? process.env[envName]?.trim() : undefined;
   if (!url) {
-    throw new Error("Postgres connection string is not configured. Set POSTGRES_URL or DATABASE_URL.");
+    throw new Error(
+      "Postgres connection string is not configured. Set NUTRI_RECEIPT_DB_POSTGRES_URL, POSTGRES_URL, or DATABASE_URL."
+    );
   }
   return url;
 }

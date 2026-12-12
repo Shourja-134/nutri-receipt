@@ -13,17 +13,24 @@ import {
 } from "@/lib/db";
 
 describe("Postgres configuration and safe schema migrations", () => {
+  const originalPrimaryUrl = process.env.NUTRI_RECEIPT_DB_POSTGRES_URL;
   const originalPostgresUrl = process.env.POSTGRES_URL;
   const originalDatabaseUrl = process.env.DATABASE_URL;
 
   beforeEach(() => {
     resetDbState();
+    delete process.env.NUTRI_RECEIPT_DB_POSTGRES_URL;
     delete process.env.POSTGRES_URL;
     delete process.env.DATABASE_URL;
   });
 
   afterEach(() => {
     resetDbState();
+    if (originalPrimaryUrl === undefined) {
+      delete process.env.NUTRI_RECEIPT_DB_POSTGRES_URL;
+    } else {
+      process.env.NUTRI_RECEIPT_DB_POSTGRES_URL = originalPrimaryUrl;
+    }
     if (originalPostgresUrl === undefined) {
       delete process.env.POSTGRES_URL;
     } else {
@@ -36,16 +43,22 @@ describe("Postgres configuration and safe schema migrations", () => {
     }
   });
 
-  it("prefers POSTGRES_URL over DATABASE_URL and throws cleanly when unset", () => {
-    expect(() => resolveDatabaseUrl()).toThrow(/POSTGRES_URL or DATABASE_URL/);
+  it("prefers NUTRI_RECEIPT_DB_POSTGRES_URL, falls back to POSTGRES_URL then DATABASE_URL, and throws cleanly when unset", () => {
+    expect(() => resolveDatabaseUrl()).toThrow(
+      /NUTRI_RECEIPT_DB_POSTGRES_URL, POSTGRES_URL, or DATABASE_URL/
+    );
     expect(resolveDatabaseEnvName()).toBeNull();
 
     process.env.DATABASE_URL = "postgresql://user:pass@example.invalid/db_fallback";
     expect(resolveDatabaseEnvName()).toBe("DATABASE_URL");
     expect(resolveDatabaseUrl()).toBe("postgresql://user:pass@example.invalid/db_fallback");
 
-    process.env.POSTGRES_URL = "postgresql://user:pass@example.invalid/db_primary";
+    process.env.POSTGRES_URL = "postgresql://user:pass@example.invalid/db_secondary";
     expect(resolveDatabaseEnvName()).toBe("POSTGRES_URL");
+    expect(resolveDatabaseUrl()).toBe("postgresql://user:pass@example.invalid/db_secondary");
+
+    process.env.NUTRI_RECEIPT_DB_POSTGRES_URL = "postgresql://user:pass@example.invalid/db_primary";
+    expect(resolveDatabaseEnvName()).toBe("NUTRI_RECEIPT_DB_POSTGRES_URL");
     expect(resolveDatabaseUrl()).toBe("postgresql://user:pass@example.invalid/db_primary");
   });
 
